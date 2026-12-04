@@ -1,5 +1,30 @@
 use super::*;
+use crate::config::CopyModeKeysConfig;
 use crossterm::event::{KeyCode, KeyModifiers};
+
+/// A Ctrl or Alt chord as Emacs names it: Shift is folded into the character
+/// so M-> and M-< match on any keyboard layout.
+fn emacs_chord(key: &crate::input::TerminalKey) -> Option<(KeyModifiers, char)> {
+    let modifier = key.modifiers.difference(KeyModifiers::SHIFT);
+    if modifier != KeyModifiers::CONTROL && modifier != KeyModifiers::ALT {
+        return None;
+    }
+    let KeyCode::Char(ch) = key.code else {
+        return None;
+    };
+    let ch = key
+        .modifiers
+        .contains(KeyModifiers::SHIFT)
+        .then(|| key.shifted_codepoint.and_then(char::from_u32))
+        .flatten()
+        .unwrap_or(ch);
+    let ch = if modifier == KeyModifiers::CONTROL {
+        ch.to_ascii_lowercase()
+    } else {
+        ch
+    };
+    Some((modifier, ch))
+}
 
 impl ClientShellState {
     pub(super) fn reset_copy_pipeline(&mut self) {
@@ -109,37 +134,18 @@ impl ClientShellState {
         if self.route_copy_search_prompt_key(key, outcome) {
             return;
         }
+        if self.config.copy_mode_keys == CopyModeKeysConfig::Emacs
+            && self.route_copy_mode_emacs_key(key, outcome)
+        {
+            return;
+        }
         match key.code {
             KeyCode::Esc => {
-                let should_clear = self.copy_mode.as_ref().is_some_and(|copy_mode| {
-                    copy_mode.selection.is_some()
-                        || !copy_mode.search_query.is_empty()
-                        || !copy_mode.search_matches.is_empty()
-                        || copy_mode.search_direction.is_some()
-                });
-                if should_clear {
-                    if let Some(copy_mode) = self.copy_mode.as_mut() {
-                        copy_mode.selection = None;
-                        copy_mode.search_query.clear();
-                        copy_mode.search_direction = None;
-                        copy_mode.search_matches.clear();
-                        copy_mode.search_total = 0;
-                        copy_mode.search_current = None;
-                        copy_mode.search_current_global = None;
-                        copy_mode.search_generation = copy_mode.search_generation.saturating_add(1);
-                        copy_mode.copy_after_search = false;
-                    }
-                    self.selection = None;
-                } else {
-                    self.exit_copy_mode(false, outcome);
-                }
-                outcome.repaint = true;
+                self.clear_or_exit_copy_mode(outcome);
                 return;
             }
             KeyCode::Enter => {
-                if !self.defer_copy_until_search_result() {
-                    self.exit_copy_mode(true, outcome);
-                }
+                self.copy_and_exit_copy_mode(outcome);
                 return;
             }
             KeyCode::Left => {
@@ -204,11 +210,7 @@ impl ClientShellState {
         };
         match command {
             'q' => self.exit_copy_mode(false, outcome),
-            'y' => {
-                if !self.defer_copy_until_search_result() {
-                    self.exit_copy_mode(true, outcome);
-                }
-            }
+            'y' => self.copy_and_exit_copy_mode(outcome),
             'v' | ' ' => self.begin_copy_selection(false),
             'V' => self.begin_copy_selection(true),
             'h' => self.move_copy_cursor(0, -1, outcome),
@@ -262,11 +264,121 @@ impl ClientShellState {
         outcome.repaint = true;
     }
 
+    fn route_copy_mode_emacs_key(
+        &mut self,
+        key: &crate::input::TerminalKey,
+        outcome: &mut ClientShellInput,
+    ) -> bool {
+        use crate::api::schema::{PaneCopyMotion, PaneCopySearchDirection};
+
+        if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+            self.exit_copy_mode(false, outcome);
+            outcome.repaint = true;
+            return true;
+        }
+        let Some((modifier, ch)) = emacs_chord(key) else {
+            return false;
+        };
+        match (modifier, ch) {
+            (KeyModifiers::CONTROL, 'f') => self.move_copy_cursor(0, 1, outcome),
+            (KeyModifiers::CONTROL, 'b') => self.move_copy_cursor(0, -1, outcome),
+            (KeyModifiers::CONTROL, 'n') => self.move_copy_cursor(1, 0, outcome),
+            (KeyModifiers::CONTROL, 'p') => self.move_copy_cursor(-1, 0, outcome),
+            (KeyModifiers::CONTROL, 'a') => {
+                self.set_copy_cursor_col(0);
+                self.sync_copy_selection();
+            }
+            (KeyModifiers::CONTROL, 'e') => {
+                self.request_copy_motion(PaneCopyMotion::LineEnd, outcome)
+            }
+            (KeyModifiers::CONTROL, 'v') => self.move_copy_page(1, false, outcome),
+            (KeyModifiers::CONTROL, ' ' | '@') => self.begin_copy_selection(false),
+            (KeyModifiers::CONTROL, 'g') => self.clear_or_exit_copy_mode(outcome),
+            (KeyModifiers::CONTROL, 'w') => self.copy_and_exit_copy_mode(outcome),
+            (KeyModifiers::CONTROL, 's') => {
+                self.emacs_copy_search(PaneCopySearchDirection::Forward, outcome)
+            }
+            (KeyModifiers::CONTROL, 'r') => {
+                self.emacs_copy_search(PaneCopySearchDirection::Backward, outcome)
+            }
+            (KeyModifiers::ALT, 'f') => {
+                self.request_copy_motion(PaneCopyMotion::NextWordEnd, outcome)
+            }
+            (KeyModifiers::ALT, 'b') => {
+                self.request_copy_motion(PaneCopyMotion::PreviousWordStart, outcome)
+            }
+            (KeyModifiers::ALT, 'v') => self.move_copy_page(-1, false, outcome),
+            (KeyModifiers::ALT, 'w') => self.copy_and_exit_copy_mode(outcome),
+            (KeyModifiers::ALT, '<') => self.move_copy_history(true, outcome),
+            (KeyModifiers::ALT, '>') => self.move_copy_history(false, outcome),
+            _ => return false,
+        }
+        outcome.repaint = true;
+        true
+    }
+
+    fn emacs_copy_search(
+        &mut self,
+        direction: crate::api::schema::PaneCopySearchDirection,
+        outcome: &mut ClientShellInput,
+    ) {
+        let last_direction = self.copy_mode.as_ref().and_then(|copy_mode| {
+            (!copy_mode.search_query.is_empty())
+                .then_some(copy_mode.search_direction)
+                .flatten()
+        });
+        match last_direction {
+            Some(last) => self.repeat_copy_search(last != direction, outcome),
+            None => self.open_copy_search(direction),
+        }
+    }
+
+    fn clear_or_exit_copy_mode(&mut self, outcome: &mut ClientShellInput) {
+        let should_clear = self.copy_mode.as_ref().is_some_and(|copy_mode| {
+            copy_mode.selection.is_some()
+                || !copy_mode.search_query.is_empty()
+                || !copy_mode.search_matches.is_empty()
+                || copy_mode.search_direction.is_some()
+        });
+        if should_clear {
+            if let Some(copy_mode) = self.copy_mode.as_mut() {
+                copy_mode.selection = None;
+                copy_mode.search_query.clear();
+                copy_mode.search_direction = None;
+                copy_mode.search_matches.clear();
+                copy_mode.search_total = 0;
+                copy_mode.search_current = None;
+                copy_mode.search_current_global = None;
+                copy_mode.search_generation = copy_mode.search_generation.saturating_add(1);
+                copy_mode.copy_after_search = false;
+            }
+            self.selection = None;
+        } else {
+            self.exit_copy_mode(false, outcome);
+        }
+        outcome.repaint = true;
+    }
+
+    fn copy_and_exit_copy_mode(&mut self, outcome: &mut ClientShellInput) {
+        if !self.defer_copy_until_search_result() {
+            self.exit_copy_mode(true, outcome);
+        }
+    }
+
     fn route_copy_search_prompt_key(
         &mut self,
         key: &crate::input::TerminalKey,
         outcome: &mut ClientShellInput,
     ) -> bool {
+        let emacs_action = if self.config.copy_mode_keys == CopyModeKeysConfig::Emacs {
+            match emacs_chord(key) {
+                Some((KeyModifiers::CONTROL, 'g')) => Some(KeyCode::Esc),
+                Some((KeyModifiers::CONTROL, 's' | 'r')) => Some(KeyCode::Enter),
+                _ => None,
+            }
+        } else {
+            None
+        };
         let Some(prompt) = self
             .copy_mode
             .as_ref()
@@ -275,7 +387,7 @@ impl ClientShellState {
             return false;
         };
         let mut submit = None;
-        match key.code {
+        match emacs_action.unwrap_or(key.code) {
             KeyCode::Esc => {
                 if let Some(copy_mode) = self.copy_mode.as_mut() {
                     copy_mode.search_prompt = None;

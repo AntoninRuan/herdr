@@ -264,6 +264,13 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # or Cmd+C when the host forwards it, copies and clears it.
 # copy_on_select = true
 
+# Keys used in keyboard copy mode: "vi" or "emacs".
+# "emacs" adds Ctrl/Alt motions (C-f, C-b, C-n, C-p, C-a, C-e, M-f, M-b, C-v, M-v, M-<, M->),
+# C-Space to start a selection, M-w or C-w to copy, C-g to cancel, and C-s/C-r to search.
+# In "emacs", Enter leaves copy mode without copying.
+# Vi letter keys keep working in both modes.
+# copy_mode_keys = "vi"
+
 # Host cursor policy: "auto", "native", or "drawn".
 # "auto" draws Herdr's own cursor on native Windows builds and WSL to avoid ConPTY cursor flicker, and uses the native terminal cursor elsewhere.
 # "native" always uses the outer terminal cursor. "drawn" always draws Herdr's cursor as terminal cell content.

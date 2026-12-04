@@ -2305,3 +2305,171 @@ fn copy_mode_repeat_during_projection_gap_stays_active() {
         );
     }
 }
+
+fn copy_mode_state(keys: crate::config::CopyModeKeysConfig) -> ClientShellState {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.config.copy_on_select = false;
+    state.config.copy_mode_keys = keys;
+    state.set_snapshot(Box::new(snapshot()));
+    let mut pane_surface = surface();
+    pane_surface.panes[0].scroll = Some(crate::protocol::PaneSurfaceScrollMetrics {
+        offset_from_bottom: 0,
+        max_offset_from_bottom: 20,
+        viewport_rows: 2,
+    });
+    state.set_pane_surface(pane_surface);
+    state.compose(106, 20).expect("composed frame");
+    let mut enter = ClientShellInput::default();
+    state.record_binding(
+        crate::input::KeybindMatch::Action(crate::input::KeybindAction::CopyMode),
+        &mut enter,
+    );
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    state
+}
+
+fn press(state: &mut ClientShellState, code: KeyCode, modifiers: KeyModifiers) -> ClientShellInput {
+    state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        code, modifiers,
+    ))])
+}
+
+fn copy_cursor(state: &ClientShellState) -> (u32, u16) {
+    let cursor = state.copy_mode.as_ref().expect("copy mode").cursor;
+    (cursor.row, cursor.col)
+}
+
+#[test]
+fn emacs_copy_mode_keys_move_select_and_copy() {
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    let (row, col) = copy_cursor(&state);
+
+    press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    assert_eq!(copy_cursor(&state), (row, col + 1));
+    press(&mut state, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    assert_eq!(copy_cursor(&state), (row - 1, col + 1));
+    press(&mut state, KeyCode::Char('n'), KeyModifiers::CONTROL);
+    assert_eq!(copy_cursor(&state), (row, col + 1));
+    press(&mut state, KeyCode::Char('a'), KeyModifiers::CONTROL);
+    assert_eq!(copy_cursor(&state), (row, 0));
+
+    press(&mut state, KeyCode::Char(' '), KeyModifiers::CONTROL);
+    press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    assert!(state
+        .selection
+        .as_ref()
+        .is_some_and(crate::selection::Selection::is_visible));
+
+    let copy = press(&mut state, KeyCode::Char('w'), KeyModifiers::ALT);
+    assert_eq!(state.mode, ClientShellMode::Terminal);
+    assert!(state.copy_mode.is_none());
+    assert!(copy.actions.iter().any(|action| matches!(
+        action,
+        ClientShellAction::Endpoint { request, .. }
+            if matches!(&request.method, crate::api::schema::Method::PaneSelectionRead(_))
+    )));
+}
+
+#[test]
+fn emacs_copy_mode_enter_cancels_and_ctrl_w_copies() {
+    let reads_selection = |input: &ClientShellInput| {
+        input.actions.iter().any(|action| {
+            matches!(
+                action,
+                ClientShellAction::Endpoint { request, .. }
+                    if matches!(&request.method, crate::api::schema::Method::PaneSelectionRead(_))
+            )
+        })
+    };
+
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    press(&mut state, KeyCode::Char(' '), KeyModifiers::CONTROL);
+    press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    let enter = press(&mut state, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(state.mode, ClientShellMode::Terminal);
+    assert!(!reads_selection(&enter));
+
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    press(&mut state, KeyCode::Char(' '), KeyModifiers::CONTROL);
+    press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    let copy = press(&mut state, KeyCode::Char('w'), KeyModifiers::CONTROL);
+    assert_eq!(state.mode, ClientShellMode::Terminal);
+    assert!(reads_selection(&copy));
+}
+
+#[test]
+fn emacs_copy_mode_ctrl_g_clears_selection_then_exits() {
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    press(&mut state, KeyCode::Char(' '), KeyModifiers::CONTROL);
+    assert!(state.selection.is_some());
+
+    press(&mut state, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    assert!(state.selection.is_none());
+
+    press(&mut state, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    assert_eq!(state.mode, ClientShellMode::Terminal);
+}
+
+#[test]
+fn emacs_copy_mode_search_prompt_opens_cancels_and_submits() {
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    let has_prompt = |state: &ClientShellState| {
+        state
+            .copy_mode
+            .as_ref()
+            .is_some_and(|m| m.search_prompt.is_some())
+    };
+
+    press(&mut state, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert!(has_prompt(&state));
+    press(&mut state, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    assert!(!has_prompt(&state));
+    assert_eq!(state.mode, ClientShellMode::Copy);
+
+    press(&mut state, KeyCode::Char('r'), KeyModifiers::CONTROL);
+    assert!(has_prompt(&state));
+    press(&mut state, KeyCode::Char('x'), KeyModifiers::empty());
+    let submit = press(&mut state, KeyCode::Char('r'), KeyModifiers::CONTROL);
+    assert!(!has_prompt(&state));
+    assert!(submit.actions.iter().any(|action| matches!(
+        action,
+        ClientShellAction::Endpoint { request, .. }
+            if matches!(
+                &request.method,
+                crate::api::schema::Method::PaneCopySearch(params)
+                    if params.query == "x"
+                        && params.direction
+                            == crate::api::schema::PaneCopySearchDirection::Backward
+            )
+    )));
+}
+
+#[test]
+fn emacs_copy_mode_alt_greater_uses_the_shifted_character() {
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    press(&mut state, KeyCode::Char('<'), KeyModifiers::ALT);
+    assert_eq!(copy_cursor(&state).0, 0);
+
+    state.handle_raw_events(vec![RawInputEvent::Key(
+        crate::input::TerminalKey::new(KeyCode::Char('<'), KeyModifiers::ALT | KeyModifiers::SHIFT)
+            .with_shifted_codepoint(u32::from('>')),
+    )]);
+    assert_eq!(copy_cursor(&state).0, 21);
+}
+
+#[test]
+fn vi_copy_mode_keeps_ctrl_f_as_page_down_and_ignores_emacs_keys() {
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Vi);
+    let start = copy_cursor(&state);
+
+    press(&mut state, KeyCode::Char('n'), KeyModifiers::CONTROL);
+    press(&mut state, KeyCode::Char('w'), KeyModifiers::ALT);
+    assert_eq!(copy_cursor(&state), start);
+    assert_eq!(state.mode, ClientShellMode::Copy);
+
+    press(&mut state, KeyCode::PageUp, KeyModifiers::empty());
+    let after_page_up = copy_cursor(&state);
+    press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    assert!(copy_cursor(&state).0 > after_page_up.0);
+}
