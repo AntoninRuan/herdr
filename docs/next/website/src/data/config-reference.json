@@ -1028,6 +1028,12 @@
           "description": "Keep split panes visually separated instead of sharing divider borders."
         },
         {
+          "key": "ui.unzoom_on_focus_move",
+          "type": "boolean",
+          "default": "false",
+          "description": "Moving focus to a neighbor pane in a zoomed tab unzooms the tab, like tmux select-pane. With no neighbor in that direction nothing happens and the tab stays zoomed. When false, the newly focused pane stays zoomed."
+        },
+        {
           "key": "ui.show_agent_labels_on_pane_borders",
           "type": "boolean",
           "default": "false",

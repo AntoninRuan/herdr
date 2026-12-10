@@ -687,7 +687,18 @@ impl App {
             .is_none()
             .then_some(PaneFocusDirectionReason::NoNeighbor);
 
+        let mut unzoomed = false;
         if let Some(target_pane_id) = target {
+            if self.state.unzoom_on_focus_move {
+                if let Some(tab) = self
+                    .state
+                    .workspaces
+                    .get_mut(ws_idx)
+                    .and_then(|ws| ws.tabs.get_mut(tab_idx))
+                {
+                    unzoomed = std::mem::replace(&mut tab.zoomed, false);
+                }
+            }
             self.state.focus_pane_in_workspace(ws_idx, target_pane_id);
             self.state.switch_workspace_tab(ws_idx, tab_idx);
             self.state.mode = crate::app::Mode::Terminal;
@@ -702,6 +713,10 @@ impl App {
         let Some(layout) = self.pane_layout_snapshot(ws_idx, tab_idx) else {
             return encode_error(id, "pane_layout_unavailable", "pane layout unavailable");
         };
+        if unzoomed {
+            self.schedule_session_save();
+            self.emit_layout_updated_snapshot(layout.clone());
+        }
 
         encode_success(
             id,
@@ -4279,6 +4294,52 @@ mod tests {
         assert_eq!(focus.focused_pane_id, Some(right_public.clone()));
         assert_eq!(focus.layout.focused_pane_id, right_public);
         assert_eq!(app.state.workspaces[0].focused_pane_id(), Some(right));
+    }
+
+    #[test]
+    fn api_pane_focus_direction_unzooms_only_when_configured_and_focus_moves() {
+        let focus = |app: &mut App, pane_id: String, direction: PaneDirection| {
+            let response = app.handle_pane_focus_direction(
+                "req".into(),
+                crate::api::schema::PaneFocusDirectionParams {
+                    pane_id: Some(pane_id),
+                    direction,
+                },
+            );
+            let success: SuccessResponse = serde_json::from_str(&response).unwrap();
+            let ResponseResult::PaneFocusDirection { focus } = success.result else {
+                panic!("expected pane focus direction response");
+            };
+            focus
+        };
+        let mut app = app_with_linked_worktree();
+        let root = app.state.workspaces[0].tabs[0].root_pane;
+        let right = app.state.workspaces[0].test_split(ratatui::layout::Direction::Horizontal);
+        app.state.workspaces[0].tabs[0].layout.focus_pane(root);
+        crate::ui::compute_view_with_runtime_registry(
+            &mut app.state,
+            &crate::terminal::TerminalRuntimeRegistry::new(),
+            ratatui::layout::Rect::new(0, 0, 100, 20),
+        );
+        let root_public = app.public_pane_id(0, root).unwrap();
+        let right_public = app.public_pane_id(0, right).unwrap();
+
+        app.state.workspaces[0].tabs[0].zoomed = true;
+        let moved = focus(&mut app, root_public.clone(), PaneDirection::Right);
+        assert!(moved.changed);
+        assert!(app.state.workspaces[0].tabs[0].zoomed);
+
+        app.state.unzoom_on_focus_move = true;
+        let blocked = focus(&mut app, right_public.clone(), PaneDirection::Up);
+        assert!(!blocked.changed);
+        assert!(app.state.workspaces[0].tabs[0].zoomed);
+        assert_eq!(app.state.workspaces[0].focused_pane_id(), Some(right));
+
+        let moved = focus(&mut app, right_public, PaneDirection::Left);
+        assert!(moved.changed);
+        assert!(!moved.layout.zoomed);
+        assert!(!app.state.workspaces[0].tabs[0].zoomed);
+        assert_eq!(app.state.workspaces[0].focused_pane_id(), Some(root));
     }
 
     #[test]

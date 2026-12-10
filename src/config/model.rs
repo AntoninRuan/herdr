@@ -1012,6 +1012,9 @@ pub struct UiConfig {
     pub pane_scrollbars: bool,
     /// Keep split panes visually separated instead of sharing divider borders. Default: true.
     pub pane_gaps: bool,
+    /// Moving focus to a neighbor pane in a zoomed tab unzooms the tab, like tmux
+    /// select-pane. Default: false (the newly focused pane stays zoomed).
+    pub unzoom_on_focus_move: bool,
     /// Show agent labels in split pane borders when no manual pane label is set. Default: false.
     pub show_agent_labels_on_pane_borders: bool,
     /// Hide the tab row when the workspace has one tab. Default: false.
@@ -1256,6 +1259,7 @@ impl Default for UiConfig {
             pane_outer_borders: true,
             pane_scrollbars: true,
             pane_gaps: true,
+            unzoom_on_focus_move: false,
             show_agent_labels_on_pane_borders: false,
             hide_tab_bar_when_single_tab: false,
             tab_bar_position: TabBarPositionConfig::Top,
@@ -1630,6 +1634,14 @@ prompt_new_tab_name = false
 "#;
         let config: Config = toml::from_str(toml).unwrap();
         assert!(!config.ui.prompt_new_tab_name);
+    }
+
+    #[test]
+    fn unzoom_on_focus_move_defaults_off_and_parses() {
+        assert!(!Config::default().ui.unzoom_on_focus_move);
+        let config: Config = toml::from_str("[ui]\nunzoom_on_focus_move = true").unwrap();
+        assert!(config.ui.unzoom_on_focus_move);
+        assert!(config.collect_diagnostics().is_empty());
     }
 
     #[test]

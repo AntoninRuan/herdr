@@ -319,6 +319,9 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Keep split panes visually separated instead of sharing divider borders.
 # pane_gaps = true
 
+# Moving focus to a neighbor pane in a zoomed tab unzooms it, like tmux select-pane.
+# unzoom_on_focus_move = false
+
 # Show detected/reported agent labels in split pane borders when no manual pane name is set.
 # show_agent_labels_on_pane_borders = false
 
