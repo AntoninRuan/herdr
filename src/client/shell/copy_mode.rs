@@ -653,7 +653,12 @@ impl ClientShellState {
         outcome.repaint = true;
     }
 
-    fn move_copy_page(&mut self, direction: i8, half_page: bool, outcome: &mut ClientShellInput) {
+    pub(super) fn move_copy_page(
+        &mut self,
+        direction: i8,
+        half_page: bool,
+        outcome: &mut ClientShellInput,
+    ) {
         let Some(hit) = self.copy_hit() else {
             return;
         };

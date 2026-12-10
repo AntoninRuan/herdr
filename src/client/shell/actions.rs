@@ -169,6 +169,17 @@ impl ClientShellState {
                     }
                     return;
                 }
+                if let Some(direction) = match action {
+                    crate::input::KeybindAction::CopyModePageUp => Some(-1),
+                    crate::input::KeybindAction::CopyModePageDown => Some(1),
+                    _ => None,
+                } {
+                    if self.enter_copy_mode(outcome) {
+                        self.move_copy_page(direction, false, outcome);
+                        outcome.repaint = true;
+                    }
+                    return;
+                }
                 if self.handle_endpoint_navigation(action, outcome) {
                     return;
                 }

@@ -722,6 +722,18 @@
           "description": "Enter keyboard copy mode for the focused pane."
         },
         {
+          "key": "keys.copy_mode_page_up",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Enter copy mode if needed and scroll up one page, like tmux copy-mode -u. In copy mode the key keeps paging up. Unset by default; for example, copy_mode_page_up = \"alt+pageup\"."
+        },
+        {
+          "key": "keys.copy_mode_page_down",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Enter copy mode if needed and scroll down one page. Unset by default; for example, copy_mode_page_down = \"alt+pagedown\"."
+        },
+        {
           "key": "keys.focus_pane_left",
           "type": "keybinding",
           "default": "\"prefix+h\"",

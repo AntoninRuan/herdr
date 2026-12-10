@@ -55,6 +55,8 @@ pub(crate) enum KeybindAction {
     ClearPane,
     NextLayout,
     CopyMode,
+    CopyModePageUp,
+    CopyModePageDown,
     Zoom,
     EnterResizeMode,
     ResizePaneLeft,
@@ -125,6 +127,11 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.clear_pane, KeybindAction::ClearPane),
         (&keybinds.next_layout, KeybindAction::NextLayout),
         (&keybinds.copy_mode, KeybindAction::CopyMode),
+        (&keybinds.copy_mode_page_up, KeybindAction::CopyModePageUp),
+        (
+            &keybinds.copy_mode_page_down,
+            KeybindAction::CopyModePageDown,
+        ),
         (&keybinds.focus_pane_left, KeybindAction::FocusPaneLeft),
         (&keybinds.focus_pane_down, KeybindAction::FocusPaneDown),
         (&keybinds.focus_pane_up, KeybindAction::FocusPaneUp),
@@ -293,6 +300,34 @@ mod tests {
                 &TerminalKey::new(KeyCode::Char('k'), KeyModifiers::SHIFT)
             ),
             Some(KeybindMatch::Action(KeybindAction::SwapPaneUp))
+        ));
+    }
+
+    #[test]
+    fn copy_mode_page_actions_are_unbound_by_default_and_configurable() {
+        let defaults = crate::config::Config::default().keybinds();
+        assert!(defaults.copy_mode_page_up.bindings.is_empty());
+        assert!(defaults.copy_mode_page_down.bindings.is_empty());
+        let config: crate::config::Config = toml::from_str(
+            "[keys]\ncopy_mode_page_up = \"alt+pageup\"\ncopy_mode_page_down = \"alt+pagedown\"",
+        )
+        .unwrap();
+        let diagnostics = config.collect_diagnostics();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let keybinds = config.keybinds();
+        assert!(matches!(
+            resolve_direct_binding(
+                &keybinds,
+                &TerminalKey::new(KeyCode::PageUp, KeyModifiers::ALT)
+            ),
+            Some(KeybindMatch::Action(KeybindAction::CopyModePageUp))
+        ));
+        assert!(matches!(
+            resolve_direct_binding(
+                &keybinds,
+                &TerminalKey::new(KeyCode::PageDown, KeyModifiers::ALT)
+            ),
+            Some(KeybindMatch::Action(KeybindAction::CopyModePageDown))
         ));
     }
 

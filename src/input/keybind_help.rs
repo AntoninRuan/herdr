@@ -173,6 +173,14 @@ pub(crate) fn keybind_help_groups(
                 entry(binding_label(&keybinds.edit_scrollback), "edit scrollback"),
                 entry(binding_label(&keybinds.clear_pane), "clear pane"),
                 entry(binding_label(&keybinds.copy_mode), "copy mode"),
+                entry(
+                    binding_label(&keybinds.copy_mode_page_up),
+                    "copy mode page up",
+                ),
+                entry(
+                    binding_label(&keybinds.copy_mode_page_down),
+                    "copy mode page down",
+                ),
                 entry(binding_label(&keybinds.zoom), "zoom pane"),
                 entry(binding_label(&keybinds.next_layout), "next layout"),
                 entry(binding_label(&keybinds.resize_mode), "resize mode"),

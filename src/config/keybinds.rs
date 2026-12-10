@@ -383,6 +383,8 @@ pub struct Keybinds {
     pub clear_pane: ActionKeybinds,
     pub next_layout: ActionKeybinds,
     pub copy_mode: ActionKeybinds,
+    pub copy_mode_page_up: ActionKeybinds,
+    pub copy_mode_page_down: ActionKeybinds,
     pub focus_pane_left: ActionKeybinds,
     pub focus_pane_down: ActionKeybinds,
     pub focus_pane_up: ActionKeybinds,
@@ -567,6 +569,8 @@ impl Config {
             clear_pane: empty_action!(),
             next_layout: empty_action!(),
             copy_mode: empty_action!(),
+            copy_mode_page_up: empty_action!(),
+            copy_mode_page_down: empty_action!(),
             focus_pane_left: empty_action!(),
             focus_pane_down: empty_action!(),
             focus_pane_up: empty_action!(),
@@ -716,6 +720,8 @@ impl Config {
             apply_action!(keybinds.clear_pane, clear_pane, source);
             apply_action!(keybinds.next_layout, next_layout, source);
             apply_action!(keybinds.copy_mode, copy_mode, source);
+            apply_action!(keybinds.copy_mode_page_up, copy_mode_page_up, source);
+            apply_action!(keybinds.copy_mode_page_down, copy_mode_page_down, source);
             apply_action!(keybinds.focus_pane_left, focus_pane_left, source);
             apply_action!(keybinds.focus_pane_down, focus_pane_down, source);
             apply_action!(keybinds.focus_pane_up, focus_pane_up, source);
@@ -1326,6 +1332,8 @@ pub(crate) fn parse_key_combo(s: &str) -> Option<KeyCombo> {
         "right" => KeyCode::Right,
         "up" => KeyCode::Up,
         "down" => KeyCode::Down,
+        "pageup" => KeyCode::PageUp,
+        "pagedown" => KeyCode::PageDown,
         "minus" => KeyCode::Char('-'),
         "comma" => KeyCode::Char(','),
         "period" => KeyCode::Char('.'),

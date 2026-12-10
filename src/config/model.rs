@@ -422,6 +422,10 @@ pub struct KeysConfig {
     pub next_layout: BindingConfig,
     /// Enter keyboard copy mode for the focused pane. Default: "prefix+[".
     pub copy_mode: BindingConfig,
+    /// Enter copy mode if needed and scroll up one page, like tmux `copy-mode -u`. Default: unbound.
+    pub copy_mode_page_up: BindingConfig,
+    /// Enter copy mode if needed and scroll down one page. Default: unbound.
+    pub copy_mode_page_down: BindingConfig,
     /// Focus the pane to the left. Default: "prefix+h".
     pub focus_pane_left: BindingConfig,
     /// Focus the pane below. Default: "prefix+j".
@@ -562,6 +566,10 @@ pub(crate) struct KeysConfigOverlay {
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_mode: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    copy_mode_page_up: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copy_mode_page_down: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     focus_pane_left: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     focus_pane_down: Option<BindingConfig>,
@@ -695,6 +703,8 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(clear_pane);
         apply_field!(next_layout);
         apply_field!(copy_mode);
+        apply_field!(copy_mode_page_up);
+        apply_field!(copy_mode_page_down);
         apply_field!(focus_pane_left);
         apply_field!(focus_pane_down);
         apply_field!(focus_pane_up);
@@ -801,6 +811,8 @@ impl KeysConfig {
         copy_effective_action_field!(clear_pane, keybinds.clear_pane);
         copy_effective_action_field!(next_layout, keybinds.next_layout);
         copy_effective_action_field!(copy_mode, keybinds.copy_mode);
+        copy_effective_action_field!(copy_mode_page_up, keybinds.copy_mode_page_up);
+        copy_effective_action_field!(copy_mode_page_down, keybinds.copy_mode_page_down);
         copy_effective_action_field!(focus_pane_left, keybinds.focus_pane_left);
         copy_effective_action_field!(focus_pane_down, keybinds.focus_pane_down);
         copy_effective_action_field!(focus_pane_up, keybinds.focus_pane_up);
@@ -1176,6 +1188,8 @@ impl Default for KeysConfig {
             clear_pane: BindingConfig::default(),
             next_layout: BindingConfig::default(),
             copy_mode: BindingConfig::one("prefix+["),
+            copy_mode_page_up: BindingConfig::default(),
+            copy_mode_page_down: BindingConfig::default(),
             focus_pane_left: BindingConfig::one("prefix+h"),
             focus_pane_down: BindingConfig::one("prefix+j"),
             focus_pane_up: BindingConfig::one("prefix+k"),

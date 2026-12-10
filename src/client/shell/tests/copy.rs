@@ -2496,3 +2496,57 @@ fn copy_mode_hint_bar_shows_the_configured_key_set() {
     assert!(text.contains("y/enter copy"), "{text}");
     assert!(!text.contains("M-w"), "{text}");
 }
+
+#[test]
+fn copy_mode_page_actions_enter_copy_mode_and_move_one_page() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    let mut pane_surface = surface();
+    pane_surface.panes[0].scroll = Some(crate::protocol::PaneSurfaceScrollMetrics {
+        offset_from_bottom: 0,
+        max_offset_from_bottom: 20,
+        viewport_rows: 2,
+    });
+    state.set_pane_surface(pane_surface);
+    state.compose(106, 20).expect("composed frame");
+    let page = crate::copy_mode::copy_mode_page_lines(
+        state
+            .hits
+            .panes
+            .first()
+            .expect("pane hit")
+            .inner_rect
+            .height,
+        false,
+    );
+    let offset = |state: &ClientShellState| {
+        state
+            .copy_mode
+            .as_ref()
+            .expect("copy mode")
+            .offset_from_bottom
+    };
+
+    let mut outcome = ClientShellInput::default();
+    state.record_binding(
+        crate::input::KeybindMatch::Action(crate::input::KeybindAction::CopyModePageUp),
+        &mut outcome,
+    );
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    assert_eq!(offset(&state), page.min(20));
+
+    press(&mut state, KeyCode::PageUp, KeyModifiers::ALT);
+    assert_eq!(offset(&state), (2 * page).min(20));
+
+    press(&mut state, KeyCode::PageDown, KeyModifiers::ALT);
+    assert_eq!(offset(&state), page.min(20));
+
+    state.exit_copy_mode(false, &mut ClientShellInput::default());
+    let mut outcome = ClientShellInput::default();
+    state.record_binding(
+        crate::input::KeybindMatch::Action(crate::input::KeybindAction::CopyModePageDown),
+        &mut outcome,
+    );
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    assert_eq!(offset(&state), 0);
+}
