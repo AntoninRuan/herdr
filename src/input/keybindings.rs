@@ -54,6 +54,7 @@ pub(crate) enum KeybindAction {
     EditScrollback,
     ClearPane,
     NextLayout,
+    ToggleSyncPanes,
     CopyMode,
     CopyModePageUp,
     CopyModePageDown,
@@ -126,6 +127,7 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.edit_scrollback, KeybindAction::EditScrollback),
         (&keybinds.clear_pane, KeybindAction::ClearPane),
         (&keybinds.next_layout, KeybindAction::NextLayout),
+        (&keybinds.toggle_sync_panes, KeybindAction::ToggleSyncPanes),
         (&keybinds.copy_mode, KeybindAction::CopyMode),
         (&keybinds.copy_mode_page_up, KeybindAction::CopyModePageUp),
         (
@@ -328,6 +330,26 @@ mod tests {
                 &TerminalKey::new(KeyCode::PageDown, KeyModifiers::ALT)
             ),
             Some(KeybindMatch::Action(KeybindAction::CopyModePageDown))
+        ));
+    }
+
+    #[test]
+    fn toggle_sync_panes_is_unbound_by_default_and_configurable() {
+        assert!(crate::config::Config::default()
+            .keybinds()
+            .toggle_sync_panes
+            .bindings
+            .is_empty());
+        let config: crate::config::Config =
+            toml::from_str("[keys]\ntoggle_sync_panes = \"alt+s\"").unwrap();
+        let diagnostics = config.collect_diagnostics();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            resolve_direct_binding(
+                &config.keybinds(),
+                &TerminalKey::new(KeyCode::Char('s'), KeyModifiers::ALT)
+            ),
+            Some(KeybindMatch::Action(KeybindAction::ToggleSyncPanes))
         ));
     }
 

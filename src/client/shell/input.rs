@@ -1173,13 +1173,81 @@ impl ClientShellState {
         outcome: &mut ClientShellInput,
     ) {
         if let Some(event) = ClientPaneInputEvent::from_terminal_key(key) {
-            super::push_target_event(target, event, outcome);
+            self.push_synced_target_event(target, event, outcome);
         }
     }
 
     fn push_focused_pane_event(&self, event: ClientPaneInputEvent, outcome: &mut ClientShellInput) {
         if let Some(pane_id) = self.focused_pane_id() {
-            super::push_target_event(ClientInputTarget::Pane(pane_id), event, outcome);
+            self.push_synced_target_event(ClientInputTarget::Pane(pane_id), event, outcome);
         }
+    }
+
+    fn push_synced_target_event(
+        &self,
+        target: ClientInputTarget,
+        event: ClientPaneInputEvent,
+        outcome: &mut ClientShellInput,
+    ) {
+        let others = match &target {
+            ClientInputTarget::Pane(pane_id) => self.synced_peer_panes(pane_id),
+            ClientInputTarget::Popup(_) => Vec::new(),
+        };
+        for pane_id in others {
+            super::push_target_event(ClientInputTarget::Pane(pane_id), event.clone(), outcome);
+        }
+        super::push_target_event(target, event, outcome);
+    }
+
+    pub(super) fn toggle_sync_panes(&mut self) {
+        let Some(tab_id) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| snapshot.focused_tab_id.clone())
+        else {
+            return;
+        };
+        let tabs = self
+            .synced_tabs
+            .entry(self.active_endpoint_id.clone())
+            .or_default();
+        if !tabs.remove(&tab_id) {
+            tabs.insert(tab_id);
+        }
+    }
+
+    pub(super) fn tab_is_synced(&self, tab_id: &str) -> bool {
+        self.synced_tabs
+            .get(&self.active_endpoint_id)
+            .is_some_and(|tabs| tabs.contains(tab_id))
+    }
+
+    fn synced_peer_panes(&self, pane_id: &str) -> Vec<String> {
+        let (Some(snapshot), Some(surface)) =
+            (self.snapshot.as_deref(), self.pane_surface.as_ref())
+        else {
+            return Vec::new();
+        };
+        let Some(tab_id) = snapshot.focused_tab_id.as_deref() else {
+            return Vec::new();
+        };
+        if !self.tab_is_synced(tab_id) {
+            return Vec::new();
+        }
+        let in_tab = |id: &str| {
+            snapshot
+                .panes
+                .iter()
+                .any(|pane| pane.pane_id == id && pane.tab_id == tab_id)
+        };
+        if !in_tab(pane_id) {
+            return Vec::new();
+        }
+        surface
+            .panes
+            .iter()
+            .filter(|pane| pane.pane_id != pane_id && in_tab(&pane.pane_id))
+            .map(|pane| pane.pane_id.clone())
+            .collect()
     }
 }

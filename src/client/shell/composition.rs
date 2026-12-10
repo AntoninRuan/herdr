@@ -69,6 +69,7 @@ impl ClientShellState {
             sidebar_collapsed: false,
             sidebar_section_split: self.sidebar_section_split,
             tab_drag_insert_index: None,
+            synced_tabs: self.synced_tabs.get(&self.active_endpoint_id),
             selected_workspace_id: self
                 .navigate_workspace_id
                 .as_ref()
@@ -226,6 +227,7 @@ impl ClientShellState {
                 sidebar_collapsed: self.sidebar_collapsed,
                 sidebar_section_split: self.sidebar_section_split,
                 tab_drag_insert_index,
+                synced_tabs: self.synced_tabs.get(&self.active_endpoint_id),
                 selected_workspace_id: self
                     .navigate_workspace_id
                     .as_ref()

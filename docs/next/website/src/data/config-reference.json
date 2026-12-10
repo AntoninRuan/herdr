@@ -716,6 +716,12 @@
           "description": "Rearrange the active tab's panes into the next preset layout, like tmux next-layout: even-horizontal, even-vertical, main-horizontal (first pane 24 rows tall), main-vertical (first pane 80 columns wide), tiled. Unzooms the tab. Unset by default; for example, next_layout = \"ctrl+space\"."
         },
         {
+          "key": "keys.toggle_sync_panes",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Toggle synchronized input for the active tab, like tmux synchronize-panes: keys, text and paste go to every visible pane of the tab (only the zoomed pane while zoomed). Mouse input still goes to one pane. The tab label shows SYNC while it is on. The state belongs to this TUI window and is not saved. Unset by default; for example, toggle_sync_panes = \"alt+s\"."
+        },
+        {
           "key": "keys.copy_mode",
           "type": "keybinding",
           "default": "\"prefix+[\"",

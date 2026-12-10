@@ -183,6 +183,7 @@ pub(crate) fn keybind_help_groups(
                 ),
                 entry(binding_label(&keybinds.zoom), "zoom pane"),
                 entry(binding_label(&keybinds.next_layout), "next layout"),
+                entry(binding_label(&keybinds.toggle_sync_panes), "sync panes"),
                 entry(binding_label(&keybinds.resize_mode), "resize mode"),
                 entry(
                     binding_label(&keybinds.resize_pane_left),

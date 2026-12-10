@@ -420,6 +420,8 @@ pub struct KeysConfig {
     pub clear_pane: BindingConfig,
     /// Rearrange the active tab's panes into the next tmux preset layout. Default: unbound.
     pub next_layout: BindingConfig,
+    /// Toggle synchronized input for the active tab: keys, text and paste go to every visible pane of the tab. Default: unbound.
+    pub toggle_sync_panes: BindingConfig,
     /// Enter keyboard copy mode for the focused pane. Default: "prefix+[".
     pub copy_mode: BindingConfig,
     /// Enter copy mode if needed and scroll up one page, like tmux `copy-mode -u`. Default: unbound.
@@ -564,6 +566,8 @@ pub(crate) struct KeysConfigOverlay {
     #[serde(skip_serializing_if = "Option::is_none")]
     next_layout: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    toggle_sync_panes: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     copy_mode: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_mode_page_up: Option<BindingConfig>,
@@ -702,6 +706,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(edit_scrollback);
         apply_field!(clear_pane);
         apply_field!(next_layout);
+        apply_field!(toggle_sync_panes);
         apply_field!(copy_mode);
         apply_field!(copy_mode_page_up);
         apply_field!(copy_mode_page_down);
@@ -810,6 +815,7 @@ impl KeysConfig {
         copy_effective_action_field!(edit_scrollback, keybinds.edit_scrollback);
         copy_effective_action_field!(clear_pane, keybinds.clear_pane);
         copy_effective_action_field!(next_layout, keybinds.next_layout);
+        copy_effective_action_field!(toggle_sync_panes, keybinds.toggle_sync_panes);
         copy_effective_action_field!(copy_mode, keybinds.copy_mode);
         copy_effective_action_field!(copy_mode_page_up, keybinds.copy_mode_page_up);
         copy_effective_action_field!(copy_mode_page_down, keybinds.copy_mode_page_down);
@@ -1187,6 +1193,7 @@ impl Default for KeysConfig {
             edit_scrollback: BindingConfig::one("prefix+e"),
             clear_pane: BindingConfig::default(),
             next_layout: BindingConfig::default(),
+            toggle_sync_panes: BindingConfig::default(),
             copy_mode: BindingConfig::one("prefix+["),
             copy_mode_page_up: BindingConfig::default(),
             copy_mode_page_down: BindingConfig::default(),

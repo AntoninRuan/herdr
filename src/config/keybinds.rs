@@ -382,6 +382,7 @@ pub struct Keybinds {
     pub edit_scrollback: ActionKeybinds,
     pub clear_pane: ActionKeybinds,
     pub next_layout: ActionKeybinds,
+    pub toggle_sync_panes: ActionKeybinds,
     pub copy_mode: ActionKeybinds,
     pub copy_mode_page_up: ActionKeybinds,
     pub copy_mode_page_down: ActionKeybinds,
@@ -568,6 +569,7 @@ impl Config {
             edit_scrollback: empty_action!(),
             clear_pane: empty_action!(),
             next_layout: empty_action!(),
+            toggle_sync_panes: empty_action!(),
             copy_mode: empty_action!(),
             copy_mode_page_up: empty_action!(),
             copy_mode_page_down: empty_action!(),
@@ -719,6 +721,7 @@ impl Config {
             apply_action!(keybinds.edit_scrollback, edit_scrollback, source);
             apply_action!(keybinds.clear_pane, clear_pane, source);
             apply_action!(keybinds.next_layout, next_layout, source);
+            apply_action!(keybinds.toggle_sync_panes, toggle_sync_panes, source);
             apply_action!(keybinds.copy_mode, copy_mode, source);
             apply_action!(keybinds.copy_mode_page_up, copy_mode_page_up, source);
             apply_action!(keybinds.copy_mode_page_down, copy_mode_page_down, source);

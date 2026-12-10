@@ -176,6 +176,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # edit_scrollback = "prefix+e"
 # clear_pane = ""                  # unbound; e.g. "prefix+ctrl+k"
 # next_layout = ""                 # unbound; e.g. "ctrl+space", like tmux next-layout
+# toggle_sync_panes = ""           # unbound; e.g. "alt+s", like tmux synchronize-panes
 # copy_mode_page_up = ""           # unbound; e.g. "alt+pageup": enter copy mode one page up
 # copy_mode_page_down = ""         # unbound; e.g. "alt+pagedown"
 # focus_pane_left = "prefix+h"
