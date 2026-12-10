@@ -1,5 +1,60 @@
 use super::*;
 
+/// Swaps `from` for `to` on the divider cells of the blitted pane surface: split
+/// lines and the border ring of each pane, never pane content.
+fn recolor_pane_dividers(
+    frame: &mut FrameData,
+    surface: &PaneSurfaceFrame,
+    area: Rect,
+    from: u32,
+    to: u32,
+) {
+    let width = surface.frame.width.min(area.width);
+    let height = surface.frame.height.min(area.height);
+    let mut recolor = |x: u16, y: u16| {
+        if x >= width || y >= height {
+            return;
+        }
+        let index = usize::from(area.y + y) * usize::from(frame.width) + usize::from(area.x + x);
+        if let Some(cell) = frame.cells.get_mut(index) {
+            if cell.fg == from {
+                cell.fg = to;
+            }
+        }
+    };
+    for split in &surface.splits {
+        match split.direction {
+            crate::protocol::PaneSurfaceSplitDirection::Horizontal => {
+                for y in split.area.y..split.area.y.saturating_add(split.area.height) {
+                    recolor(split.pos, y);
+                }
+            }
+            crate::protocol::PaneSurfaceSplitDirection::Vertical => {
+                for x in split.area.x..split.area.x.saturating_add(split.area.width) {
+                    recolor(x, split.pos);
+                }
+            }
+        }
+    }
+    for pane in &surface.panes {
+        let (rect, inner) = (pane.rect, pane.inner_rect);
+        let right = rect.x.saturating_add(rect.width);
+        for y in rect.y..rect.y.saturating_add(rect.height) {
+            if y >= inner.y && y < inner.y.saturating_add(inner.height) {
+                for x in
+                    (rect.x..inner.x.min(right)).chain(inner.x.saturating_add(inner.width)..right)
+                {
+                    recolor(x, y);
+                }
+            } else {
+                for x in rect.x..right {
+                    recolor(x, y);
+                }
+            }
+        }
+    }
+}
+
 fn restore_mode_bar(
     frame: &mut FrameData,
     bar: Option<Rect>,
@@ -348,6 +403,19 @@ impl ClientShellState {
             frame.cells[start..start + usize::from(bar.width)].to_vec()
         });
         blit_pane_surface(&mut frame, &surface.frame, layout.pane_surface);
+        if snapshot
+            .focused_tab_id
+            .as_deref()
+            .is_some_and(|tab_id| self.tab_is_synced(tab_id))
+        {
+            recolor_pane_dividers(
+                &mut frame,
+                surface,
+                layout.pane_surface,
+                crate::protocol::color_to_u32(self.config.palette.accent),
+                crate::protocol::color_to_u32(self.config.palette.peach),
+            );
+        }
         restore_mode_bar(&mut frame, mode_bar, mode_bar_cells.as_deref());
         let mut occlusion = crate::kitty_graphics::surface::Occlusion::default();
         let has_selection = self

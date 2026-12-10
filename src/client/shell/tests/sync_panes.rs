@@ -127,3 +127,59 @@ fn sync_is_per_tab_and_only_reaches_the_focused_tab() {
     assert_eq!(input_panes(&outcome), vec!["pane_3".to_owned()]);
     assert!(state.tab_is_synced("tab_1"));
 }
+
+#[test]
+fn synced_tab_paints_the_active_divider_in_the_sync_color() {
+    let mut state = two_tab_state();
+    let accent = state.config.palette.accent;
+    let peach = state.config.palette.peach;
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 5, 2));
+    for y in 0..2 {
+        buffer[(0, y)].set_symbol("a").set_fg(accent);
+        buffer[(2, y)].set_symbol("│").set_fg(accent);
+        buffer[(4, y)].set_symbol("b");
+    }
+    let mut surface = surface();
+    surface.frame = FrameData::from_ratatui_buffer_with_hyperlinks(&buffer, None, &[]);
+    let mut left = visible("pane_1", 0);
+    left.rect.width = 2;
+    left.inner_rect.width = 2;
+    let mut right = visible("pane_2", 3);
+    right.rect.width = 2;
+    right.inner_rect.width = 2;
+    surface.panes = vec![left, right];
+    surface.splits = vec![PaneSurfaceSplit {
+        direction: PaneSurfaceSplitDirection::Horizontal,
+        pos: 2,
+        area: SurfaceRect {
+            x: 0,
+            y: 0,
+            width: 5,
+            height: 2,
+        },
+        hit_rect: SurfaceRect {
+            x: 2,
+            y: 0,
+            width: 1,
+            height: 2,
+        },
+        path: Vec::new(),
+    }];
+    state.set_pane_surface(surface);
+
+    let fg_at = |state: &mut ClientShellState, dx: u16| {
+        let frame = state.compose(106, 20).expect("composed frame");
+        let origin = state.hits.panes.first().expect("pane hit").rect;
+        let index = usize::from(origin.y) * usize::from(frame.width) + usize::from(origin.x + dx);
+        frame.cells[index].fg
+    };
+    let accent = crate::protocol::color_to_u32(accent);
+    let peach = crate::protocol::color_to_u32(peach);
+
+    assert_eq!(fg_at(&mut state, 2), accent);
+    toggle(&mut state);
+    assert_eq!(fg_at(&mut state, 2), peach);
+    assert_eq!(fg_at(&mut state, 0), accent);
+    toggle(&mut state);
+    assert_eq!(fg_at(&mut state, 2), accent);
+}

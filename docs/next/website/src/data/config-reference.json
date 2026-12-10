@@ -719,7 +719,7 @@
           "key": "keys.toggle_sync_panes",
           "type": "keybinding",
           "default": "unset",
-          "description": "Toggle synchronized input for the active tab, like tmux synchronize-panes: keys, text and paste go to every visible pane of the tab (only the zoomed pane while zoomed). Mouse input still goes to one pane. The tab label shows SYNC while it is on. The state belongs to this TUI window and is not saved. Unset by default; for example, toggle_sync_panes = \"alt+s\"."
+          "description": "Toggle synchronized input for the active tab, like tmux synchronize-panes: keys, text and paste go to every visible pane of the tab (only the zoomed pane while zoomed). Mouse input still goes to one pane. While it is on, the tab label shows SYNC and the active pane divider uses the theme's peach color instead of the accent (theme.custom.peach to change it). The state belongs to this TUI window and is not saved. Unset by default; for example, toggle_sync_panes = \"alt+s\"."
         },
         {
           "key": "keys.copy_mode",
