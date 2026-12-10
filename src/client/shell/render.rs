@@ -33,6 +33,7 @@ pub(super) fn render_mode_bar(
     pane_area: Rect,
     mode: ClientShellMode,
     copy_mode: Option<&ClientCopyModeState>,
+    copy_mode_keys: crate::config::CopyModeKeysConfig,
     endpoint_error: Option<&str>,
     update_available: bool,
     keybinds: &LiveKeybindConfig,
@@ -169,28 +170,51 @@ pub(super) fn render_mode_bar(
                         .map(|current| format!(" {}/{}", current + 1, copy_mode.search_total))
                         .or_else(|| (!copy_mode.search_query.is_empty()).then(|| " 0/0".to_owned()))
                         .unwrap_or_default();
-                    let (exit_keys, exit_label) =
-                        if copy_mode.search_query.is_empty() && copy_mode.selection.is_none() {
+                    let nothing_to_clear =
+                        copy_mode.search_query.is_empty() && copy_mode.selection.is_none();
+                    if copy_mode_keys == crate::config::CopyModeKeysConfig::Emacs {
+                        let (exit_keys, exit_label) = if nothing_to_clear {
+                            ("q/C-g", " exit")
+                        } else {
+                            ("C-g", " clear  q exit")
+                        };
+                        segments.extend([
+                            (" COPY ".to_owned(), mode_style),
+                            (" ".to_owned(), base),
+                            ("C-f/b/n/p M-f/b C-v/M-v".to_owned(), key),
+                            (" move  ".to_owned(), base),
+                            ("C-s/C-r".to_owned(), key),
+                            (format!(" search{match_status}  "), base),
+                            ("C-spc".to_owned(), key),
+                            (format!(" {select}  "), base),
+                            ("M-w".to_owned(), key),
+                            (" copy  ".to_owned(), base),
+                            (exit_keys.to_owned(), key),
+                            (exit_label.to_owned(), base),
+                        ]);
+                    } else {
+                        let (exit_keys, exit_label) = if nothing_to_clear {
                             ("q/esc", " exit")
                         } else {
                             ("esc", " clear  q exit")
                         };
-                    segments.extend([
-                        (" COPY ".to_owned(), mode_style),
-                        (" ".to_owned(), base),
-                        ("h/j/k/l w/b/e { }".to_owned(), key),
-                        (" move  ".to_owned(), base),
-                        ("/ ?".to_owned(), key),
-                        (" search  ".to_owned(), base),
-                        ("n/N".to_owned(), key),
-                        (format!(" repeat{match_status}  "), base),
-                        ("v/space".to_owned(), key),
-                        (format!(" {select}  "), base),
-                        ("y/enter".to_owned(), key),
-                        (" copy  ".to_owned(), base),
-                        (exit_keys.to_owned(), key),
-                        (exit_label.to_owned(), base),
-                    ]);
+                        segments.extend([
+                            (" COPY ".to_owned(), mode_style),
+                            (" ".to_owned(), base),
+                            ("h/j/k/l w/b/e { }".to_owned(), key),
+                            (" move  ".to_owned(), base),
+                            ("/ ?".to_owned(), key),
+                            (" search  ".to_owned(), base),
+                            ("n/N".to_owned(), key),
+                            (format!(" repeat{match_status}  "), base),
+                            ("v/space".to_owned(), key),
+                            (format!(" {select}  "), base),
+                            ("y/enter".to_owned(), key),
+                            (" copy  ".to_owned(), base),
+                            (exit_keys.to_owned(), key),
+                            (exit_label.to_owned(), base),
+                        ]);
+                    }
                 }
             }
             ClientShellMode::Terminal => unreachable!(),

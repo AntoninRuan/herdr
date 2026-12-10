@@ -2473,3 +2473,26 @@ fn vi_copy_mode_keeps_ctrl_f_as_page_down_and_ignores_emacs_keys() {
     press(&mut state, KeyCode::Char('f'), KeyModifiers::CONTROL);
     assert!(copy_cursor(&state).0 > after_page_up.0);
 }
+
+#[test]
+fn copy_mode_hint_bar_shows_the_configured_key_set() {
+    let frame_text = |state: &mut ClientShellState| {
+        let frame = state.compose(160, 20).expect("composed frame");
+        frame
+            .cells
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect::<String>()
+    };
+
+    let mut emacs = copy_mode_state(crate::config::CopyModeKeysConfig::Emacs);
+    let text = frame_text(&mut emacs);
+    assert!(text.contains("C-s/C-r search"), "{text}");
+    assert!(text.contains("M-w copy"), "{text}");
+    assert!(!text.contains("y/enter"), "{text}");
+
+    let mut vi = copy_mode_state(crate::config::CopyModeKeysConfig::Vi);
+    let text = frame_text(&mut vi);
+    assert!(text.contains("y/enter copy"), "{text}");
+    assert!(!text.contains("M-w"), "{text}");
+}
