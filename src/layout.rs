@@ -89,7 +89,39 @@ pub struct TileLayout {
     /// (`split_pane`, `close_pane`, unfocused `insert_pane_near`) so internal
     /// focus excursions never corrupt it.
     prev_focus: Option<PaneId>,
+    preset: Option<LayoutPreset>,
 }
+
+/// tmux's `next-layout` cycle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayoutPreset {
+    EvenHorizontal,
+    EvenVertical,
+    MainHorizontal,
+    MainVertical,
+    Tiled,
+}
+
+impl LayoutPreset {
+    const CYCLE: [Self; 5] = [
+        Self::EvenHorizontal,
+        Self::EvenVertical,
+        Self::MainHorizontal,
+        Self::MainVertical,
+        Self::Tiled,
+    ];
+
+    fn after(current: Option<Self>) -> Self {
+        let next = current
+            .and_then(|preset| Self::CYCLE.iter().position(|item| *item == preset))
+            .map_or(0, |index| (index + 1) % Self::CYCLE.len());
+        Self::CYCLE[next]
+    }
+}
+
+/// tmux's default `main-pane-height` and `main-pane-width`, in cells.
+const MAIN_PANE_HEIGHT: u16 = 24;
+const MAIN_PANE_WIDTH: u16 = 80;
 
 impl TileLayout {
     /// Create a new layout with a single pane (globally unique ID).
@@ -101,6 +133,7 @@ impl TileLayout {
                 root: Node::Pane(root_id),
                 focus: root_id,
                 prev_focus: None,
+                preset: None,
             },
             root_id,
         )
@@ -359,7 +392,94 @@ impl TileLayout {
             root,
             focus,
             prev_focus: None,
+            preset: None,
         }
+    }
+
+    /// Rebuild the tree as the next preset in tmux's `next-layout` order,
+    /// keeping pane order, the first pane as the main one, and focus.
+    pub fn apply_next_preset(&mut self, area: Rect) -> bool {
+        if self.pane_count() < 2 {
+            return false;
+        }
+        let preset = LayoutPreset::after(self.preset);
+        let ids = self.pane_ids();
+        self.root = preset_tree(preset, &ids, area);
+        self.preset = Some(preset);
+        true
+    }
+}
+
+fn preset_tree(preset: LayoutPreset, ids: &[PaneId], area: Rect) -> Node {
+    let leaves = || ids.iter().map(|id| Node::Pane(*id)).collect::<Vec<_>>();
+    match preset {
+        LayoutPreset::EvenHorizontal => even_split(leaves(), Direction::Horizontal),
+        LayoutPreset::EvenVertical => even_split(leaves(), Direction::Vertical),
+        LayoutPreset::MainHorizontal => main_split(
+            ids,
+            Direction::Vertical,
+            main_pane_ratio(MAIN_PANE_HEIGHT, area.height),
+        ),
+        LayoutPreset::MainVertical => main_split(
+            ids,
+            Direction::Horizontal,
+            main_pane_ratio(MAIN_PANE_WIDTH, area.width),
+        ),
+        LayoutPreset::Tiled => {
+            let (mut rows, mut columns) = (1, 1);
+            while rows * columns < ids.len() {
+                rows += 1;
+                if rows * columns < ids.len() {
+                    columns += 1;
+                }
+            }
+            let rows = ids
+                .chunks(columns)
+                .map(|row| {
+                    even_split(
+                        row.iter().map(|id| Node::Pane(*id)).collect(),
+                        Direction::Horizontal,
+                    )
+                })
+                .collect();
+            even_split(rows, Direction::Vertical)
+        }
+    }
+}
+
+fn main_split(ids: &[PaneId], direction: Direction, ratio: f32) -> Node {
+    let rest_direction = match direction {
+        Direction::Horizontal => Direction::Vertical,
+        Direction::Vertical => Direction::Horizontal,
+    };
+    let rest = ids[1..].iter().map(|id| Node::Pane(*id)).collect();
+    Node::Split {
+        direction,
+        ratio,
+        first: Box::new(Node::Pane(ids[0])),
+        second: Box::new(even_split(rest, rest_direction)),
+    }
+}
+
+fn main_pane_ratio(cells: u16, total: u16) -> f32 {
+    if total == 0 {
+        return 0.5;
+    }
+    valid_split_ratio(f32::from(cells) / f32::from(total))
+}
+
+/// Balanced so ratios stay inside the 0.1–0.9 clamp whatever the pane count.
+fn even_split(mut nodes: Vec<Node>, direction: Direction) -> Node {
+    if nodes.len() == 1 {
+        return nodes.remove(0);
+    }
+    let total = nodes.len();
+    let second = nodes.split_off(total / 2);
+    Node::Split {
+        direction,
+        ratio: (total / 2) as f32 / total as f32,
+        first: Box::new(even_split(nodes, direction)),
+        second: Box::new(even_split(second, direction)),
     }
 }
 
@@ -1344,5 +1464,147 @@ mod tests {
         assert_eq!(layout.focused(), pane(4));
         assert!(layout.close_focused());
         assert_eq!(layout.focused(), pane(2));
+    }
+
+    fn preset_rects(layout: &TileLayout, area: Rect) -> Vec<(u32, u16, u16, u16, u16)> {
+        layout
+            .panes(area)
+            .iter()
+            .map(|info| {
+                let r = info.rect;
+                (info.id.raw(), r.x, r.y, r.width, r.height)
+            })
+            .collect()
+    }
+
+    fn four_pane_layout() -> TileLayout {
+        TileLayout::from_saved(
+            Node::Split {
+                direction: Direction::Horizontal,
+                ratio: 0.3,
+                first: Box::new(Node::Pane(pane(1))),
+                second: Box::new(Node::Split {
+                    direction: Direction::Vertical,
+                    ratio: 0.6,
+                    first: Box::new(Node::Pane(pane(2))),
+                    second: Box::new(Node::Split {
+                        direction: Direction::Horizontal,
+                        ratio: 0.5,
+                        first: Box::new(Node::Pane(pane(3))),
+                        second: Box::new(Node::Pane(pane(4))),
+                    }),
+                }),
+            },
+            pane(3),
+        )
+    }
+
+    #[test]
+    fn next_preset_cycles_through_tmux_layouts_and_keeps_order_and_focus() {
+        let area = Rect::new(0, 0, 200, 50);
+        let mut layout = four_pane_layout();
+        let mut steps = Vec::new();
+        for _ in 0..6 {
+            assert!(layout.apply_next_preset(area));
+            assert_eq!(layout.focused(), pane(3));
+            steps.push(preset_rects(&layout, area));
+        }
+
+        assert_eq!(
+            steps[0],
+            vec![
+                (1, 0, 0, 50, 50),
+                (2, 50, 0, 50, 50),
+                (3, 100, 0, 50, 50),
+                (4, 150, 0, 50, 50)
+            ],
+            "even-horizontal"
+        );
+        assert_eq!(
+            steps[1],
+            vec![
+                (1, 0, 0, 200, 13),
+                (2, 0, 13, 200, 12),
+                (3, 0, 25, 200, 13),
+                (4, 0, 38, 200, 12)
+            ],
+            "even-vertical"
+        );
+        assert_eq!(
+            steps[2],
+            vec![
+                (1, 0, 0, 200, 24),
+                (2, 0, 24, 67, 26),
+                (3, 67, 24, 67, 26),
+                (4, 134, 24, 66, 26)
+            ],
+            "main-horizontal"
+        );
+        assert_eq!(
+            steps[3],
+            vec![
+                (1, 0, 0, 80, 50),
+                (2, 80, 0, 120, 17),
+                (3, 80, 17, 120, 17),
+                (4, 80, 34, 120, 16)
+            ],
+            "main-vertical"
+        );
+        assert_eq!(
+            steps[4],
+            vec![
+                (1, 0, 0, 100, 25),
+                (2, 100, 0, 100, 25),
+                (3, 0, 25, 100, 25),
+                (4, 100, 25, 100, 25)
+            ],
+            "tiled"
+        );
+        assert_eq!(steps[5], steps[0], "cycle wraps to even-horizontal");
+    }
+
+    #[test]
+    fn next_preset_tiles_an_odd_pane_count_with_a_full_width_last_row() {
+        let area = Rect::new(0, 0, 200, 50);
+        let (mut layout, root) = TileLayout::new();
+        for _ in 0..4 {
+            layout.split_pane(root, Direction::Horizontal, 0.5).unwrap();
+        }
+        for _ in 0..5 {
+            assert!(layout.apply_next_preset(area));
+        }
+
+        let rects = preset_rects(&layout, area);
+        let widths: Vec<u16> = rects.iter().map(|rect| rect.3).collect();
+        let rows: std::collections::BTreeSet<u16> = rects.iter().map(|rect| rect.2).collect();
+        assert_eq!(widths, vec![100, 100, 100, 100, 200]);
+        assert_eq!(rows.len(), 3);
+    }
+
+    #[test]
+    fn next_preset_clamps_the_main_pane_in_a_small_area() {
+        let area = Rect::new(0, 0, 60, 20);
+        let mut layout = four_pane_layout();
+        for _ in 0..3 {
+            layout.apply_next_preset(area);
+        }
+        assert_eq!(
+            preset_rects(&layout, area)[0],
+            (1, 0, 0, 60, 18),
+            "main-horizontal"
+        );
+        layout.apply_next_preset(area);
+        assert_eq!(
+            preset_rects(&layout, area)[0],
+            (1, 0, 0, 54, 20),
+            "main-vertical"
+        );
+    }
+
+    #[test]
+    fn next_preset_leaves_a_single_pane_alone() {
+        let (mut layout, root) = TileLayout::new();
+        assert!(!layout.apply_next_preset(Rect::new(0, 0, 200, 50)));
+        assert!(matches!(layout.root(), Node::Pane(id) if *id == root));
     }
 }

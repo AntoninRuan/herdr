@@ -53,6 +53,7 @@ pub(crate) enum KeybindAction {
     ClosePane,
     EditScrollback,
     ClearPane,
+    NextLayout,
     CopyMode,
     Zoom,
     EnterResizeMode,
@@ -122,6 +123,7 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.rename_pane, KeybindAction::RenamePane),
         (&keybinds.edit_scrollback, KeybindAction::EditScrollback),
         (&keybinds.clear_pane, KeybindAction::ClearPane),
+        (&keybinds.next_layout, KeybindAction::NextLayout),
         (&keybinds.copy_mode, KeybindAction::CopyMode),
         (&keybinds.focus_pane_left, KeybindAction::FocusPaneLeft),
         (&keybinds.focus_pane_down, KeybindAction::FocusPaneDown),
@@ -291,6 +293,25 @@ mod tests {
                 &TerminalKey::new(KeyCode::Char('k'), KeyModifiers::SHIFT)
             ),
             Some(KeybindMatch::Action(KeybindAction::SwapPaneUp))
+        ));
+    }
+
+    #[test]
+    fn next_layout_is_unbound_by_default_and_configurable() {
+        assert!(crate::config::Config::default()
+            .keybinds()
+            .next_layout
+            .bindings
+            .is_empty());
+        let config: crate::config::Config =
+            toml::from_str("[keys]\nnext_layout = \"ctrl+space\"").unwrap();
+        assert!(config.collect_diagnostics().is_empty());
+        assert!(matches!(
+            resolve_direct_binding(
+                &config.keybinds(),
+                &TerminalKey::new(KeyCode::Char(' '), KeyModifiers::CONTROL)
+            ),
+            Some(KeybindMatch::Action(KeybindAction::NextLayout))
         ));
     }
 

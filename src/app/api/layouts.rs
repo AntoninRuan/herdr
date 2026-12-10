@@ -4,7 +4,8 @@ use ratatui::layout::Direction;
 
 use crate::api::schema::{
     EventData, EventEnvelope, EventKind, LayoutApplyParams, LayoutDescription, LayoutExportParams,
-    LayoutNode, LayoutPane, LayoutSetSplitRatioParams, ResponseResult, SplitDirection,
+    LayoutNextParams, LayoutNode, LayoutPane, LayoutSetSplitRatioParams, ResponseResult,
+    SplitDirection,
 };
 use crate::app::{App, Mode};
 use crate::layout::{Node, PaneId};
@@ -257,6 +258,37 @@ impl App {
         };
         self.emit_layout_updated_event(ws_idx, tab_idx);
         encode_success(id, ResponseResult::LayoutSplitRatioSet { layout })
+    }
+
+    pub(super) fn handle_layout_next(&mut self, id: String, params: LayoutNextParams) -> String {
+        let Some((ws_idx, tab_idx)) = self.resolve_layout_export_target(&LayoutExportParams {
+            tab_id: params.tab_id,
+            pane_id: params.pane_id,
+        }) else {
+            return encode_error(id, "layout_not_found", "layout target not found");
+        };
+
+        let area = self.state.new_pane_area();
+        let changed = self
+            .state
+            .workspaces
+            .get_mut(ws_idx)
+            .and_then(|ws| ws.tabs.get_mut(tab_idx))
+            .is_some_and(|tab| {
+                let changed = tab.layout.apply_next_preset(area);
+                if changed {
+                    tab.zoomed = false;
+                }
+                changed
+            });
+        if changed {
+            self.schedule_session_save();
+            self.emit_layout_updated_event(ws_idx, tab_idx);
+        }
+        let Some(layout) = self.layout_description(ws_idx, tab_idx) else {
+            return encode_error(id, "layout_not_found", "layout unavailable");
+        };
+        encode_success(id, ResponseResult::LayoutNext { layout })
     }
 
     fn resolve_layout_export_target(&self, params: &LayoutExportParams) -> Option<(usize, usize)> {
@@ -754,6 +786,37 @@ mod tests {
             EventData::LayoutUpdated { layout }
                 if layout.tab_id == app.public_tab_id(0, 0).unwrap()
                     && (layout.splits[0].ratio - 0.72).abs() < f32::EPSILON
+        ));
+    }
+
+    #[test]
+    fn layout_next_rebuilds_the_tab_unzoomed_with_focus_kept() {
+        let mut app = app_with_workspace();
+        app.state.workspaces[0].test_split(Direction::Vertical);
+        let focused = app.state.workspaces[0].test_split(Direction::Vertical);
+        app.state.ensure_test_terminals();
+        app.state.workspaces[0].tabs[0].zoomed = true;
+
+        let response = app.handle_layout_next("req".into(), LayoutNextParams::default());
+
+        let success: SuccessResponse = serde_json::from_str(&response).unwrap();
+        let ResponseResult::LayoutNext { layout } = success.result else {
+            panic!("expected layout next response");
+        };
+        assert!(!layout.zoomed);
+        assert!(!app.state.workspaces[0].tabs[0].zoomed);
+        assert_eq!(
+            layout.focused_pane_id,
+            app.public_pane_id(0, focused).unwrap()
+        );
+        let LayoutNode::Split { direction, .. } = layout.root else {
+            panic!("expected split layout root");
+        };
+        assert_eq!(direction, SplitDirection::Right, "even-horizontal first");
+        assert!(matches!(
+            &app.event_hub.events_after(0).last().expect("layout event").1.data,
+            EventData::LayoutUpdated { layout }
+                if layout.tab_id == app.public_tab_id(0, 0).unwrap()
         ));
     }
 
