@@ -686,6 +686,12 @@
           "description": "Switch to workspace 1-9 from prefix mode. Unset by default."
         },
         {
+          "key": "keys.physical_digit_keys",
+          "type": "boolean",
+          "default": "false",
+          "description": "Let indexed 1..9 bindings (switch_tab, switch_workspace, focus_agent) also match the physical digit keys of layouts that type other characters there, such as AZERTY & and \u00e9 for 1 and 2: with switch_tab = \"alt+1..9\", Alt+& switches to tab 1. Exact bindings on those characters still win. Needs a terminal that reports base-layout keys (kitty keyboard protocol)."
+        },
+        {
           "key": "keys.close_tab",
           "type": "keybinding",
           "default": "\"prefix+shift+x\"",

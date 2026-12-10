@@ -408,6 +408,7 @@ pub struct Keybinds {
     pub resize_pane_right: ActionKeybinds,
     pub toggle_sidebar: ActionKeybinds,
     pub custom_commands: Vec<CustomCommandKeybind>,
+    pub physical_digit_keys: bool,
 }
 
 impl Default for Keybinds {
@@ -595,6 +596,7 @@ impl Config {
             resize_pane_right: empty_action!(),
             toggle_sidebar: empty_action!(),
             custom_commands: Vec::new(),
+            physical_digit_keys: self.keys.physical_digit_keys,
         };
 
         macro_rules! field_source {

@@ -171,6 +171,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # move_tab_next = ""       # optional, e.g. "alt+shift+right" moves the tab toward the back
 # switch_tab = "prefix+1..9"
 # switch_workspace = ""   # optional indexed binding, e.g. "prefix+shift+1..9"
+# physical_digit_keys = false  # true: 1..9 ranges also match AZERTY & é " ' ... keys
 # close_tab = "prefix+shift+x"
 # rename_pane = "prefix+shift+p"
 # edit_scrollback = "prefix+e"

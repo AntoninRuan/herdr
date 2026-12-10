@@ -240,6 +240,21 @@ fn resolve_exact_binding(
         .map(KeybindMatch::Action)
         .or_else(|| resolve_custom_command(keybinds, key, dispatch).map(KeybindMatch::Command))
         .or_else(|| resolve_indexed_action(keybinds, key, dispatch).map(KeybindMatch::Action))
+        .or_else(|| resolve_physical_digit_action(keybinds, key, dispatch))
+}
+
+fn resolve_physical_digit_action(
+    keybinds: &Keybinds,
+    key: &TerminalKey,
+    dispatch: KeybindDispatch,
+) -> Option<KeybindMatch> {
+    if !keybinds.physical_digit_keys {
+        return None;
+    }
+    let mut digit_key = key.clone();
+    digit_key.code = KeyCode::Char(key.base_layout_digit()?);
+    digit_key.shifted_codepoint = None;
+    resolve_indexed_action(keybinds, &digit_key, dispatch).map(KeybindMatch::Action)
 }
 
 fn generated_character_key(key: &TerminalKey) -> Option<TerminalKey> {
@@ -270,6 +285,42 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use super::*;
+
+    #[test]
+    fn physical_digit_keys_let_layout_characters_reach_indexed_bindings() {
+        let alt_ampersand = crate::input::parse_terminal_key_sequence("\x1b[38::49;131u").unwrap();
+        let ampersand = crate::input::parse_terminal_key_sequence("\x1b[38::49u").unwrap();
+        let keybinds = |toml: &str| {
+            let config: crate::config::Config = toml::from_str(toml).unwrap();
+            let diagnostics = config.collect_diagnostics();
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            config.keybinds()
+        };
+
+        let off = keybinds("[keys]\nswitch_tab = [\"prefix+1..9\", \"alt+1..9\"]");
+        assert!(resolve_direct_binding(&off, &alt_ampersand).is_none());
+        assert!(resolve_prefix_binding(&off, &ampersand).is_none());
+
+        let on = keybinds(
+            "[keys]\nphysical_digit_keys = true\nswitch_tab = [\"prefix+1..9\", \"alt+1..9\"]",
+        );
+        assert!(matches!(
+            resolve_direct_binding(&on, &alt_ampersand),
+            Some(KeybindMatch::Action(KeybindAction::SwitchTab(0)))
+        ));
+        assert!(matches!(
+            resolve_prefix_binding(&on, &ampersand),
+            Some(KeybindMatch::Action(KeybindAction::SwitchTab(0)))
+        ));
+
+        let exact = keybinds(
+            "[keys]\nphysical_digit_keys = true\nswitch_tab = \"alt+1..9\"\nclose_tab = \"alt+ampersand\"",
+        );
+        assert!(matches!(
+            resolve_direct_binding(&exact, &alt_ampersand),
+            Some(KeybindMatch::Action(KeybindAction::CloseTab))
+        ));
+    }
 
     #[test]
     fn clear_pane_is_unbound_by_default_and_configurable() {

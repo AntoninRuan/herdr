@@ -84,8 +84,23 @@ pub struct TerminalKey {
     /// identity, so a press and its release pair exactly even when a modifier
     /// let go first changes which of the two the host report resolves to.
     layout_key: Option<char>,
+    base_layout_digit: BaseLayoutDigit,
     source: KeySource,
 }
+
+/// The digit on the physical key when the layout types something else there
+/// (`&` on the AZERTY `1` key). A matching hint only: it never takes part in key
+/// identity or equality, so pane encoding and release pairing stay unchanged.
+#[derive(Debug, Clone, Copy, Default)]
+struct BaseLayoutDigit(Option<char>);
+
+impl PartialEq for BaseLayoutDigit {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for BaseLayoutDigit {}
 
 impl TerminalKey {
     pub fn new(code: KeyCode, modifiers: KeyModifiers) -> Self {
@@ -99,6 +114,7 @@ impl TerminalKey {
             physical_identity_hint: false,
             windows_dead_key: false,
             layout_key: None,
+            base_layout_digit: BaseLayoutDigit(None),
             source: KeySource::Synthesized,
         }
     }
@@ -110,6 +126,15 @@ impl TerminalKey {
 
     pub(crate) fn layout_key(&self) -> Option<char> {
         self.layout_key
+    }
+
+    pub(crate) fn with_base_layout_digit(mut self, digit: Option<char>) -> Self {
+        self.base_layout_digit = BaseLayoutDigit(digit);
+        self
+    }
+
+    pub(crate) fn base_layout_digit(&self) -> Option<char> {
+        self.base_layout_digit.0
     }
 
     pub fn with_kind(mut self, kind: crossterm::event::KeyEventKind) -> Self {

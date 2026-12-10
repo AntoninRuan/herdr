@@ -86,9 +86,14 @@ fn parse_kitty_key_sequence(data: &str) -> Option<TerminalKey> {
         modifiers |= KeyModifiers::SHIFT;
     }
 
+    let base_layout_digit = match (code, base_layout_codepoint.and_then(char::from_u32)) {
+        (KeyCode::Char(ch), Some(base)) if base.is_ascii_digit() && ch != base => Some(base),
+        _ => None,
+    };
     let mut key = TerminalKey::new(code, modifiers)
         .with_kind(kind)
-        .with_layout_key(layout_key);
+        .with_layout_key(layout_key)
+        .with_base_layout_digit(base_layout_digit);
     if let Some(shifted_codepoint) = shifted_codepoint {
         key = key.with_shifted_codepoint(shifted_codepoint);
     }
@@ -947,6 +952,21 @@ mod tests {
         "\x1b[8721::119;3u",
         "\x1b[8721::119;3:3u",
     ];
+
+    #[test]
+    fn parse_records_the_physical_digit_of_layout_characters() {
+        for (sequence, code, digit) in [
+            ("\x1b[38::49;131u", '&', Some('1')),
+            ("\x1b[233::50;3u", '\u{e9}', Some('2')),
+            ("\x1b[231::57;3u", '\u{e7}', Some('9')),
+            ("\x1b[49;3u", '1', None),
+            ("\x1b[248::111;3u", '\u{f8}', None),
+        ] {
+            let key = parse_terminal_key_sequence(sequence).unwrap();
+            assert_eq!(key.code, KeyCode::Char(code), "{sequence:?}");
+            assert_eq!(key.base_layout_digit(), digit, "{sequence:?}");
+        }
+    }
 
     #[test]
     fn parse_chords_other_than_non_latin_ctrl_keep_layout_key() {

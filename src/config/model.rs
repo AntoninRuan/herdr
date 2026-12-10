@@ -473,6 +473,11 @@ pub struct KeysConfig {
     pub toggle_sidebar: BindingConfig,
     /// Optional indexed shortcuts expanded over number keys 1-9.
     pub indexed: IndexedKeysConfig,
+    /// Let indexed bindings (switch_tab, switch_workspace, focus_agent) also match
+    /// the physical digit keys of layouts that type other characters there, such
+    /// as AZERTY `&` and `é` for 1 and 2. Needs a terminal that reports base-layout
+    /// keys (kitty keyboard protocol). Default: false.
+    pub physical_digit_keys: bool,
     /// Prefix-mode custom command bindings.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub command: Vec<CommandKeybindConfig>,
@@ -617,6 +622,8 @@ pub(crate) struct KeysConfigOverlay {
     toggle_sidebar: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     indexed: Option<IndexedKeysConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    physical_digit_keys: Option<bool>,
     #[serde(skip_serializing)]
     command: Option<Vec<CommandKeybindConfig>>,
 }
@@ -732,6 +739,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(resize_pane_right);
         apply_field!(toggle_sidebar);
         apply_field!(indexed);
+        apply_field!(physical_digit_keys);
         apply_field!(command);
 
         Ok(keys)
@@ -841,6 +849,7 @@ impl KeysConfig {
         copy_effective_action_field!(resize_pane_right, keybinds.resize_pane_right);
         copy_effective_action_field!(toggle_sidebar, keybinds.toggle_sidebar);
         copy_user_field!(indexed);
+        copy_user_field!(physical_digit_keys);
 
         profile
     }
@@ -1222,6 +1231,7 @@ impl Default for KeysConfig {
             resize_pane_right: BindingConfig::empty(),
             toggle_sidebar: BindingConfig::one("prefix+b"),
             indexed: IndexedKeysConfig::default(),
+            physical_digit_keys: false,
             command: Vec::new(),
             user_fields: BTreeSet::new(),
         }
