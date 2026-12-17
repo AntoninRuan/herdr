@@ -1,0 +1,91 @@
+name: Fork release
+
+on:
+  push:
+    tags:
+      - "fork-*"
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN_VERSION: 1.96.1
+  TARGET: x86_64-unknown-linux-musl
+  ASSET: herdr-linux-x86_64
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: 'true'
+      HERDR_BUILD_CHANNEL: fork
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build id from tag
+        run: |
+          id=${GITHUB_REF_NAME#fork-}
+          if ! [[ $id =~ ^[1-9][0-9]*$ ]]; then
+            echo "error: tag $GITHUB_REF_NAME is not fork-<number>"
+            exit 1
+          fi
+          echo "HERDR_BUILD_ID=$id" >> "$GITHUB_ENV"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
+          targets: ${{ env.TARGET }}
+
+      - name: Install Zig
+        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build musl-tools
+
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: Package
+        run: |
+          cp "target/$TARGET/release/herdr" "$ASSET"
+          version=$("./$ASSET" --version)
+          expected="herdr $(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')-fork.$HERDR_BUILD_ID"
+          if [[ $version != "$expected" ]]; then
+            echo "error: built $version, expected $expected"
+            exit 1
+          fi
+          sha256sum "$ASSET" > "$ASSET.sha256"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: ${{ env.ASSET }}
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: ${{ env.ASSET }}
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes "herdr fork build of $GITHUB_SHA. Install: \`scripts/fork-install.sh $GITHUB_REF_NAME\`."
