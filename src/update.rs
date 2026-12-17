@@ -25,6 +25,9 @@ use serde::{Deserialize, Deserializer};
 const STABLE_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/latest.json";
 const PREVIEW_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/preview.json";
 const HOMEBREW_FORMULA_API_URL: &str = "https://formulae.brew.sh/api/formula/herdr.json";
+const FORK_UPDATE_GUIDANCE: Option<&str> = Some(
+    "self-update is disabled for fork builds, because `herdr update` would replace them with the official release; install the latest fork release from https://github.com/AntoninRuan/herdr/releases instead",
+);
 const HERDR_UPDATE_COMMAND: &str = "herdr update";
 const HOMEBREW_UPDATE_COMMAND: &str = "brew update && brew upgrade herdr";
 const MISE_UPDATE_COMMAND: &str = "mise upgrade herdr";
@@ -1993,6 +1996,9 @@ pub(crate) fn preview_channel_rejection_for_current_install() -> Option<&'static
 
 pub(crate) fn package_manager_channel_update_guidance_for_current_install() -> Option<&'static str>
 {
+    if FORK_UPDATE_GUIDANCE.is_some() {
+        return FORK_UPDATE_GUIDANCE;
+    }
     if is_homebrew_managed_install() {
         Some("Use `brew update && brew upgrade herdr` to update Homebrew installs.")
     } else if is_mise_managed_install() {
@@ -2181,6 +2187,9 @@ fn preserve_preview_channel_for_install(
 
 /// Manual self-update command (`herdr update`).
 pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
+    if let Some(guidance) = FORK_UPDATE_GUIDANCE {
+        return Err(guidance.into());
+    }
     let channel = UpdateChannel::configured();
 
     if is_homebrew_managed_install() {
@@ -2425,6 +2434,9 @@ fn print_outdated_integration_notice_with_updated_binary(updated_exe: &Path) {
 /// Background update check: only surface availability and release notes.
 /// Runs in a background thread at startup.
 pub fn auto_update(events: tokio::sync::mpsc::Sender<crate::events::AppEvent>) {
+    if FORK_UPDATE_GUIDANCE.is_some() {
+        return;
+    }
     crate::logging::update_check_started();
     if let Ok(version) = env::var(FAKE_UPDATE_VERSION_ENV) {
         let version = version.trim();
@@ -4310,5 +4322,15 @@ mod tests {
                     .is_some_and(|value| value.len() == 64));
             }
         }
+    }
+
+    #[test]
+    fn fork_builds_refuse_self_update_and_channel_switch_updates() {
+        let err = self_update(SelfUpdateOptions::default()).unwrap_err();
+        assert!(err.contains("fork builds"), "{err}");
+        assert_eq!(
+            package_manager_channel_update_guidance_for_current_install(),
+            FORK_UPDATE_GUIDANCE
+        );
     }
 }
