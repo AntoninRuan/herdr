@@ -2,11 +2,15 @@ name: Fork release
 
 on:
   push:
-    tags:
-      - "fork-*"
+    branches:
+      - fork
 
 permissions:
   contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
 
 env:
   RUST_TOOLCHAIN_VERSION: 1.96.1
@@ -20,19 +24,11 @@ jobs:
       LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
       LIBGHOSTTY_VT_SIMD: 'true'
       HERDR_BUILD_CHANNEL: fork
+      HERDR_BUILD_ID: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
-
-      - name: Build id from tag
-        run: |
-          id=${GITHUB_REF_NAME#fork-}
-          if ! [[ $id =~ ^[1-9][0-9]*$ ]]; then
-            echo "error: tag $GITHUB_REF_NAME is not fork-<number>"
-            exit 1
-          fi
-          echo "HERDR_BUILD_ID=$id" >> "$GITHUB_ENV"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
@@ -76,6 +72,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: fork-${{ github.run_number }}
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -85,7 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" \
-            --notes "herdr fork build of $GITHUB_SHA. Install: \`scripts/fork-install.sh $GITHUB_REF_NAME\`."
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "herdr fork build of $GITHUB_SHA. Install: \`scripts/fork-install.sh $TAG\`."

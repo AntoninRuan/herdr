@@ -20,7 +20,8 @@ Linux x86_64 only for now. Builds print a version like `0.9.5-fork.<build-id>`.
 
 ## Install a release
 
-Each `fork-<n>` tag publishes a static binary, version `0.9.5-fork.<n>`, on the
+Each push to `fork` publishes a static binary, version `0.9.5-fork.<n>` with
+release tag `fork-<n>`, on the
 [releases page](https://github.com/AntoninRuan/herdr/releases). To install the
 latest one as `~/.local/bin/herdr`:
 
@@ -68,9 +69,11 @@ To go back to the official release, run upstream's installer
 
 ## Releasing
 
-Push a tag `fork-<n>` on the `fork` branch, with `<n>` one more than the last
-release. `.github/workflows/fork-release.yml` builds the binary, checks its
-version, and publishes it with its sha256. Upstream's own workflows stay idle:
+Push to `fork`. `.github/workflows/fork-release.yml` builds the binary, checks
+its version, and publishes it with its sha256 as release `fork-<n>`, where
+`<n>` is the workflow's run number. Runs go one at a time, and a newer push
+replaces one still waiting, so the latest release is always the newest push.
+Upstream's own workflows stay idle:
 they run only for `herdrdev/herdr`, on `master`, on pull requests, or on `v*`
 and `preview-*` tags.
 
