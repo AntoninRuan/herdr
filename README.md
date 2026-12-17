@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is a fork of [herdr](https://github.com/herdrdev/herdr) with a few tmux-like additions, released as static Linux binaries. See [README-fork.md](README-fork.md) for what differs and how to install it.
+
 # herdr
 
 
