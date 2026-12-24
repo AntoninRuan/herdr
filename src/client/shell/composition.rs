@@ -376,7 +376,15 @@ impl ClientShellState {
         let mobile_navigate_panel = !layout.mobile_header.is_empty()
             && self.mode == ClientShellMode::Navigate
             && self.endpoint_error.is_none();
-        let mode_bar = if mobile_navigate_panel || self.overlay.is_some() {
+        let copy_mode_hints_hidden = self.mode == ClientShellMode::Copy
+            && !self.config.copy_mode_hints
+            && self.endpoint_error.is_none()
+            && self
+                .copy_mode
+                .as_ref()
+                .is_none_or(|copy_mode| copy_mode.search_prompt.is_none());
+        let mode_bar = if mobile_navigate_panel || self.overlay.is_some() || copy_mode_hints_hidden
+        {
             None
         } else {
             render::render_mode_bar(

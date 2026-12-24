@@ -276,6 +276,9 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Vi letter keys keep working in both modes.
 # copy_mode_keys = "vi"
 
+# Show the key hint bar over the last row while in copy mode. The search prompt still uses it.
+# copy_mode_hints = true
+
 # Host cursor policy: "auto", "native", or "drawn".
 # "auto" draws Herdr's own cursor on native Windows builds and WSL to avoid ConPTY cursor flicker, and uses the native terminal cursor elsewhere.
 # "native" always uses the outer terminal cursor. "drawn" always draws Herdr's cursor as terminal cell content.

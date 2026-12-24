@@ -154,6 +154,7 @@ impl ClientShellConfig {
             toast_position: config.ui.toast.herdr.position,
             copy_on_select: config.ui.copy_on_select,
             copy_mode_keys: config.ui.copy_mode_keys,
+            copy_mode_hints: config.ui.copy_mode_hints,
             clipboard_toast_enabled: config.ui.toast.clipboard.enabled,
             clipboard_toast_position: config.ui.toast.clipboard.position,
             theme_name: theme_runtime.manual_name.clone(),
@@ -382,6 +383,7 @@ impl ClientShellConfig {
                 self.toast_position = ui.toast.herdr.position;
                 self.copy_on_select = ui.copy_on_select;
                 self.copy_mode_keys = ui.copy_mode_keys;
+                self.copy_mode_hints = ui.copy_mode_hints;
                 self.clipboard_toast_enabled = ui.toast.clipboard.enabled;
                 self.clipboard_toast_position = ui.toast.clipboard.position;
                 self.prompt_new_tab_name = ui.prompt_new_tab_name;

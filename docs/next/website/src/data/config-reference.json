@@ -958,6 +958,12 @@
           ]
         },
         {
+          "key": "ui.copy_mode_hints",
+          "type": "boolean",
+          "default": "true",
+          "description": "Show the key hint bar over the last row while in keyboard copy mode. When disabled, the last row stays visible and selectable; the search prompt still uses the bar."
+        },
+        {
           "key": "ui.host_cursor",
           "type": "enum",
           "default": "auto",

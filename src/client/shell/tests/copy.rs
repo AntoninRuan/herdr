@@ -2498,6 +2498,27 @@ fn copy_mode_hint_bar_shows_the_configured_key_set() {
 }
 
 #[test]
+fn copy_mode_hints_off_hides_the_bar_but_keeps_the_search_prompt() {
+    let frame_text = |state: &mut ClientShellState| {
+        let frame = state.compose(160, 20).expect("composed frame");
+        frame
+            .cells
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect::<String>()
+    };
+
+    let mut state = copy_mode_state(crate::config::CopyModeKeysConfig::Vi);
+    state.config.copy_mode_hints = false;
+    let text = frame_text(&mut state);
+    assert!(!text.contains("COPY"), "{text}");
+
+    press(&mut state, KeyCode::Char('/'), KeyModifiers::empty());
+    let text = frame_text(&mut state);
+    assert!(text.contains("enter search"), "{text}");
+}
+
+#[test]
 fn copy_mode_page_actions_enter_copy_mode_and_move_one_page() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(snapshot()));

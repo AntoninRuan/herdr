@@ -995,6 +995,8 @@ pub struct UiConfig {
     pub copy_on_select: bool,
     /// Key set used in keyboard copy mode. Default: vi.
     pub copy_mode_keys: CopyModeKeysConfig,
+    /// Show the key hint bar over the last row while in copy mode. Default: true.
+    pub copy_mode_hints: bool,
     /// Host cursor policy. Default: auto.
     pub host_cursor: HostCursorModeConfig,
     /// Modifier that lets right-click gestures pass through to pane apps. Empty disables it.
@@ -1258,6 +1260,7 @@ impl Default for UiConfig {
             mouse_capture: true,
             copy_on_select: true,
             copy_mode_keys: CopyModeKeysConfig::Vi,
+            copy_mode_hints: true,
             host_cursor: HostCursorModeConfig::Auto,
             right_click_passthrough_modifier: RightClickPassthroughModifierConfig::default(),
             redraw_on_focus_gained: true,
@@ -1819,6 +1822,14 @@ copy_on_select = false
 "#;
         let config: Config = toml::from_str(toml).unwrap();
         assert!(!config.ui.copy_on_select);
+    }
+
+    #[test]
+    fn copy_mode_hints_default_on_and_parse() {
+        assert!(Config::default().ui.copy_mode_hints);
+        let config: Config = toml::from_str("[ui]\ncopy_mode_hints = false").unwrap();
+        assert!(!config.ui.copy_mode_hints);
+        assert!(config.collect_diagnostics().is_empty());
     }
 
     #[test]
